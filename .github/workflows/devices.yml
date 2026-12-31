@@ -1,0 +1,65 @@
+name: devices
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: choco install ffmpeg -y --no-progress
+      - name: start-windows.bat
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'استوديو تجربة'
+          Copy-Item . $dir -Recurse
+          foreach ($t in @(@('start-windows.bat', 4701), @('start-lan-windows.bat', 4702))) {
+            $env:PORT = $t[1]
+            $p = Start-Process cmd -ArgumentList '/c', $t[0] -WorkingDirectory $dir -PassThru
+            $ok = $false
+            foreach ($i in 1..60) { try { $r = Invoke-RestMethod "http://localhost:$($t[1])/api/state"; $ok = $r.setup; break } catch { Start-Sleep 1 } }
+            "::notice title=$($t[0])::ok=$ok version=$($r.version)"
+            taskkill /T /F /PID $p.Id
+            if (-not $ok) { exit 1 }
+          }
+          exit 0
+      - name: npm test
+        if: always()
+        run: npm test
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: brew install ffmpeg
+      - name: start-mac-linux.command
+        run: |
+          mkdir "$RUNNER_TEMP/استوديو تجربة" && cp -R . "$RUNNER_TEMP/استوديو تجربة/"
+          test -x start-mac-linux.command
+          cd / && PORT=4701 "$RUNNER_TEMP/استوديو تجربة/start-mac-linux.command" &
+          for i in $(seq 60); do R=$(curl -s localhost:4701/api/state) && [ -n "$R" ] && break; sleep 1; done
+          echo "::notice title=start-mac-linux.command::$R"
+          case "$R" in *'"setup":true'*) ;; *) exit 1;; esac
+      - name: npm test
+        if: always()
+        run: npm test
+      - name: Safari
+        if: always()
+        run: sudo safaridriver --enable && mkdir -p shots/safari && BROWSER=safari SHOTS=shots/safari node tests/webkit.mjs
+      - name: iPhone simulator
+        if: always()
+        run: |
+          D=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone.*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$D" && xcrun simctl bootstatus "$D" -b
+          mkdir -p shots/ios && BROWSER=ios SHOTS=shots/ios node tests/webkit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }
