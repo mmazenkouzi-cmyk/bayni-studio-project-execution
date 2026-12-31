@@ -51,15 +51,6 @@ jobs:
       - name: npm test
         if: always()
         run: npm test
-      - name: Safari
-        if: always()
-        run: |
-          sudo safaridriver --enable
-          mkdir -p shots/safari
-          PORT=4702 BAYNI_DATA="$RUNNER_TEMP/d2" node --no-warnings server/index.js &
-          sleep 6; open -a Safari http://localhost:4702; sleep 12
-          screencapture -x shots/safari/login.png || true
-          BROWSER=safari SHOTS=shots/safari node tests/webkit.mjs
       - name: iPhone simulator
         if: always()
         run: |
@@ -73,3 +64,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo safaridriver --enable && BROWSER=safari node tests/webkit.mjs
