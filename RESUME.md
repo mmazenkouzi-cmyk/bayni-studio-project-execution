@@ -14,13 +14,14 @@ Bayni Studio: offline Lebanese-Arabic media studio. Node >= 22.13, **zero npm de
 - `tools/make_tasks.py` generates `TASKS.md`; mark a task done only when it was verified.
 
 ## Rules worth keeping
-- Mutations need header `X-Bayni: 1`. Never accept raw FFmpeg filter text from users. No paid services, no telemetry, nothing published.
+- Mutations need header `X-Bayni: 1`. Never accept raw FFmpeg filter text from users. No paid services, no telemetry. The GitHub repository is public by the owner's choice: never commit personal data or `DATABASE/`.
 - In the filter graph, every xfade/concat input needs equal size, `setsar=1` and `settb=AVTB` **after** `fps`. `gradients` coordinates must be inside the canvas or FFmpeg randomises them. `loudnorm` breaks on silence or very short audio.
+- FFmpeg must include libass: Homebrew `ffmpeg` does not, `ffmpeg-full` does (`needText()` in `media.js`).
 - FFmpeg < 7 uses `-filter_complex_script`, newer uses `-/filter_complex`.
 
 ## Open
-1. Try launchers on real Windows (both .bat launchers, upload, HD and MP3 renders pass under Wine 9 with Windows Node 22.13 and a BtbN FFmpeg build; browser auto-open and firewall untested) and macOS; Safari on a real iPhone. `xvfb-run node tests/webkit.mjs` passes on WebKitGTK, but that engine drops the dots of the Aref Ruqaa titles: check them on the iPhone first, and if missing use Settings > title font > clear (`data-titles=clear`). PWA install verified on Linux Chromium only.
-2. A Lebanese human read-through. An AI assistant read all 365 and replaced 11 that repeated another episode's idea; the similarity check compares wording only, so read across themes when adding content. The 1008 ideas were not read one by one.
+1. `.github/workflows/devices.yml` passes on GitHub runners: launchers and `npm test` on Windows and macOS, `BROWSER=safari|ios node tests/webkit.mjs` on Safari and the iPhone simulator. It runs on every push that changes non-Markdown files. Still untested: double-clicking launchers (SmartScreen, Gatekeeper, firewall), camera and mic in Safari, a physical iPhone. WebKitGTK alone misplaces the Aref Ruqaa dots; Safari and iOS are fine.
+2. A Lebanese human read-through. An AI assistant read all 365 and replaced 11 that repeated another episode's idea; the similarity check compares wording only, so read across themes when adding content. It also read the 1008 ideas and replaced 27.
 3. An 11-minute HD render (152 s) and a 60-second 4K render (49 s) passed; longer 4K is untested.
 4. `zip.js` has no ZIP64: exports and backups above 4 GB are refused.
 
