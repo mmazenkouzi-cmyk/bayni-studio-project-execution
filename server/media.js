@@ -4,12 +4,18 @@ export const EXT = { mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4',
 // demuxers مسموحة فقط: يمنع قوائم تشغيل خبيثة (m3u8/concat) من قراءة ملفات الجهاز
 const DEMUX = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mp3,aac,wav,ogg,flac,image2,png_pipe,jpeg_pipe,webp_pipe,lavfi';
 export const SAFE = ['-protocol_whitelist', 'file,pipe', '-format_whitelist', DEMUX];
+// نسخة Homebrew العادية بلا libass، فما بتكتب نص عالفيديو. منفضّل أول نسخة كاملة، وإذا ما في منرجع لأول وحدة شغّالة
+const BREW = ['/opt/homebrew/opt/ffmpeg-full/bin', '/usr/local/opt/ffmpeg-full/bin', '/opt/homebrew/bin', '/usr/local/bin'];
 function find(name) {
-  const x = process.platform === 'win32' ? '.exe' : ''; const c = [process.env[name.toUpperCase()], path.join(ROOT, 'bin', name + x), name, `/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`].filter(Boolean);
-  for (const p of c) { const r = spawnSync(p, ['-hide_banner', '-version'], { encoding: 'utf8', windowsHide: true }); if (r.status === 0) return { path: p, version: r.stdout.split('\n')[0].split(' ')[2] }; } return null;
+  const x = process.platform === 'win32' ? '.exe' : ''; const c = [process.env[name.toUpperCase()], path.join(ROOT, 'bin', name + x), name, ...BREW.map((d) => `${d}/${name}`)].filter(Boolean); let first = null;
+  const sh = (p, ...a) => spawnSync(p, ['-hide_banner', ...a], { encoding: 'utf8', windowsHide: true });
+  for (const p of c) { const v = sh(p, '-version'); if (v.status !== 0) continue; const b = { path: p, version: v.stdout.split('\n')[0].split(' ')[2] }; if (name !== 'ffmpeg') return b; b.text = / ass +V->V/.test(sh(p, '-filters').stdout); if (b.text) return b; first ||= b; } return first;
 }
 let bins; export const ff = () => bins ||= { ffmpeg: find('ffmpeg'), ffprobe: find('ffprobe') }; export const recheck = () => { bins = null; return ff(); };
 export function need() { const b = ff(); if (!b.ffmpeg || !b.ffprobe) throw new HttpError(503, 'FFmpeg مش منصّب. شوف دليل التنصيب، وبعدها افتح الإعدادات واكبس «إعادة الفحص».'); return b; }
+export function needText() { const b = need(); if (!b.ffmpeg.text) throw new HttpError(503, 'نسخة FFmpeg عندك ما بتكتب نص عالفيديو (ناقصها libass). على ماك: brew install ffmpeg-full، وبعدها افتح الإعدادات واكبس «إعادة الفحص».'); return b; }
+// على ويندوز ffmpeg بيكون مرات وراه برنامج وسيط (Chocolatey)، فلازم نوقّف الشجرة كلها
+const kill = (p) => { if (!p) return; if (process.platform === 'win32') spawn('taskkill', ['/T', '/F', '/PID', String(p.pid)], { windowsHide: true, stdio: 'ignore' }).on('error', () => p.kill()); else p.kill('SIGKILL'); };
 export function exec(bin, args, { cwd, onOut, job, max = 8e6 } = {}) {
   return new Promise((ok, no) => {
     const p = spawn(need()[bin].path, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); if (job) job.proc = p; let o = '', e = '';
@@ -65,7 +71,7 @@ async function pump() {
 }
 export function cancel(id) {
   const j = live.get(Number(id)); if (!j) throw bad('العملية خلصت أو مش موجودة'); j.cancelled = true; const i = queue.indexOf(j);
-  if (i >= 0) { queue.splice(i, 1); live.delete(j.id); run("UPDATE jobs SET status='أُلغيت',finished_at=? WHERE id=?", now(), j.id); } else j.proc?.kill('SIGKILL'); return job(id);
+  if (i >= 0) { queue.splice(i, 1); live.delete(j.id); run("UPDATE jobs SET status='أُلغيت',finished_at=? WHERE id=?", now(), j.id); } else kill(j.proc); return job(id);
 }
 export const recoverJobs = () => { run("UPDATE jobs SET status='فشلت',error='انقطع التشغيل قبل ما تخلص',finished_at=? WHERE status IN ('بالانتظار','شغّالة')", now()); for (const f of fs.readdirSync(DIR.work)) fs.rmSync(path.join(DIR.work, f), { recursive: true, force: true }); };
 export async function silences(m, db = -35, min = 0.6) {

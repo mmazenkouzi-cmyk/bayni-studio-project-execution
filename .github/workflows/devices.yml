@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: brew install ffmpeg
+      - run: brew install ffmpeg ffmpeg-full # العادية ناقصها libass، ولازم الاستوديو يختار الكاملة
       - name: start-mac-linux.command
         run: |
           mkdir "$RUNNER_TEMP/استوديو تجربة" && cp -R . "$RUNNER_TEMP/استوديو تجربة/"
@@ -53,13 +53,23 @@ jobs:
         run: npm test
       - name: Safari
         if: always()
-        run: sudo safaridriver --enable && mkdir -p shots/safari && BROWSER=safari SHOTS=shots/safari node tests/webkit.mjs
+        run: |
+          sudo safaridriver --enable
+          mkdir -p shots/safari
+          PORT=4702 BAYNI_DATA="$RUNNER_TEMP/d2" node --no-warnings server/index.js &
+          sleep 6; open -a Safari http://localhost:4702; sleep 12
+          screencapture -x shots/safari/login.png || true
+          BROWSER=safari SHOTS=shots/safari node tests/webkit.mjs
       - name: iPhone simulator
         if: always()
         run: |
           D=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone.*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$D" && xcrun simctl bootstatus "$D" -b
-          mkdir -p shots/ios && BROWSER=ios SHOTS=shots/ios node tests/webkit.mjs
+          mkdir -p shots/ios
+          PORT=4703 BAYNI_DATA="$RUNNER_TEMP/d3" node --no-warnings server/index.js &
+          sleep 6; xcrun simctl openurl "$D" http://localhost:4703; sleep 25
+          xcrun simctl io "$D" screenshot shots/ios/login.png || true
+          BROWSER=ios SHOTS=shots/ios node tests/webkit.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }

@@ -101,7 +101,7 @@ export async function render(tl, quality, job) {
     fs.writeFileSync(path.join(wd, 'graph.txt'), fc.join(';\n'));
     await exec('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-progress', 'pipe:1', '-nostats', ...args, graphOpt(), 'graph.txt', '-t', T, ...maps], { cwd: wd, job, onOut: (s) => { const m = /out_time_us=(\d+)/.exec(s); if (m) job?.progress?.(+m[1] / 1e6 / total); } });
     const ext = audioOnly ? 'mp3' : 'mp4'; return await register(path.join(wd, `out.${ext}`), `${tl.title}${quality === 'preview' ? ' (معاينة)' : ''}`, ext, { origin: 'إخراج', episode_id: tl.episode_id, project_id: tl.project_id });
-  } finally { fs.rmSync(wd, { recursive: true, force: true }); }
+  } finally { fs.rmSync(wd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 export async function cover({ media_id, at = 1, text, sub, aspect = '9:16', effect_id, back }) {
   const [W, H] = dims(aspect, 1080), wd = workdir(), u = 1; const m = media_id ? one('media', media_id) : null; if (m?.kind === 'audio') throw bad('اختار صورة أو فيديو'); if (!String(text || '').trim()) throw bad('اكتب نص الغلاف');
@@ -109,11 +109,11 @@ export async function cover({ media_id, at = 1, text, sub, aspect = '9:16', effe
   const src = !m ? ['-f', 'lavfi', '-i', `gradients=s=${W}x${H}:d=1:type=radial:c0=${GRAD[back]?.[1] || GRAD.night[1]}:c1=${GRAD[back]?.[0] || GRAD.night[0]}:x0=${W / 2}:y0=${Math.round(H * 0.3)}:x1=${W / 2}:y1=${H - 2}:speed=0.00001`] : [...SAFE, ...(m.kind === 'video' ? ['-ss', String(N(at, 0, Math.max(0, m.duration - 0.1), 0))] : []), '-i', mediaPath(m)];
   let a = ass({}, W, H, 5); a = a.replace(/Style: Title,Aref Ruqaa,\d+/, `Style: Title,Aref Ruqaa,${Math.round(Math.min(W, H) * 0.165)}`) + `Dialogue: 0,0:00:00.00,0:00:05.00,Quote,,0,0,0,,{\\an7\\pos(0,0)\\bord0\\shad0\\blur90\\1c&H0A0B10&\\1a&H50&\\p1}m -200 ${Math.round(H * 0.62)} l ${W + 200} ${Math.round(H * 0.62)} ${W + 200} ${H + 300} -200 ${H + 300}\nDialogue: 1,0:00:00.00,0:00:05.00,Title,,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * 0.68)})}${esc(text)}\n${sub ? `Dialogue: 1,0:00:00.00,0:00:05.00,Quote,,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * 0.86)})\\c${GOLD}}${esc(sub)}\n` : ''}`;
   try { fs.writeFileSync(path.join(wd, 'c.ass'), a); await exec('ffmpeg', ['-v', 'error', '-y', ...src, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,format=yuv420p,${fx},format=gbrp,vignette=angle=0.6,setpts=0,ass=c.ass:fontsdir=fonts`, '-frames:v', '1', '-q:v', '2', 'o.jpg'], { cwd: wd }); return await register(path.join(wd, 'o.jpg'), `غلاف ${String(text).slice(0, 60)}`, 'jpg', { origin: 'إخراج' }); }
-  finally { fs.rmSync(wd, { recursive: true, force: true }); }
+  finally { fs.rmSync(wd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 export async function effectPreview(params, media_id) {
   const wd = workdir(), m = media_id ? one('media', media_id) : null, file = m && m.kind !== 'audio' ? mediaPath(m) : path.join(ROOT, 'assets/sample.jpg');
-  try { await exec('ffmpeg', ['-v', 'error', '-y', ...(m?.kind === 'video' ? ['-ss', String(Math.min(1, m.duration / 2))] : []), ...SAFE, '-i', file, '-vf', `scale=480:-2,format=yuv420p,${toFilter(params)},format=yuvj420p`, '-frames:v', '1', '-q:v', '4', 'o.jpg'], { cwd: wd }); return fs.readFileSync(path.join(wd, 'o.jpg')); } finally { fs.rmSync(wd, { recursive: true, force: true }); }
+  try { await exec('ffmpeg', ['-v', 'error', '-y', ...(m?.kind === 'video' ? ['-ss', String(Math.min(1, m.duration / 2))] : []), ...SAFE, '-i', file, '-vf', `scale=480:-2,format=yuv420p,${toFilter(params)},format=yuvj420p`, '-frames:v', '1', '-q:v', '4', 'o.jpg'], { cwd: wd }); return fs.readFileSync(path.join(wd, 'o.jpg')); } finally { fs.rmSync(wd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 /** تنظيف صوت البودكاست: إزالة الهمهمة والضجيج، ضغط خفيف، ومستوى ثابت */
 export async function master(m, { denoise = true, format = 'mp3', loudness = -16 }, job) {
@@ -121,9 +121,9 @@ export async function master(m, { denoise = true, format = 'mp3', loudness = -16
   try {
     await exec('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-progress', 'pipe:1', '-nostats', ...SAFE, '-i', mediaPath(m), '-vn', '-af', ['highpass=f=75', denoise && 'afftdn=nr=12:nf=-40', 'acompressor=threshold=0.1:ratio=3:attack=15:release=200:makeup=1.6', `loudnorm=I=${N(loudness, -30, -9, -16)}:TP=-1.5:LRA=9`, 'aresample=48000'].filter(Boolean).join(','), ...(ext === 'mp3' ? ['-c:a', 'libmp3lame', '-b:a', '160k'] : []), `o.${ext}`], { cwd: wd, job, onOut: (s) => { const x = /out_time_us=(\d+)/.exec(s); if (x) job?.progress?.(+x[1] / 1e6 / m.duration); } });
     return await register(path.join(wd, `o.${ext}`), `${m.name} (صوت نظيف)`, ext, { origin: 'إخراج', episode_id: m.episode_id, project_id: m.project_id });
-  } finally { fs.rmSync(wd, { recursive: true, force: true }); }
+  } finally { fs.rmSync(wd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 export async function joinAudio(title, ids, job) {
   const ms = ids.map((i) => one('media', i)); if (!ms.length) throw bad('ما في ملفات صوت بهالجدول'); const wd = workdir(), T = ms.reduce((a, m) => a + m.duration, 0);
-  try { await exec('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-progress', 'pipe:1', '-nostats', ...ms.flatMap((m) => [...SAFE, '-i', mediaPath(m)]), '-filter_complex', ms.map((_, i) => `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5,aresample=48000[a${i}]`).join(';') + ';' + ms.map((_, i) => `[a${i}]`).join('') + `concat=n=${ms.length}:v=0:a=1[o]`, '-map', '[o]', '-c:a', 'libmp3lame', '-b:a', '192k', 'o.mp3'], { cwd: wd, job, onOut: (s) => { const x = /out_time_us=(\d+)/.exec(s); if (x) job?.progress?.(+x[1] / 1e6 / T); } }); return await register(path.join(wd, 'o.mp3'), title, 'mp3', { origin: 'إخراج' }); } finally { fs.rmSync(wd, { recursive: true, force: true }); }
+  try { await exec('ffmpeg', ['-hide_banner', '-v', 'error', '-y', '-progress', 'pipe:1', '-nostats', ...ms.flatMap((m) => [...SAFE, '-i', mediaPath(m)]), '-filter_complex', ms.map((_, i) => `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5,aresample=48000[a${i}]`).join(';') + ';' + ms.map((_, i) => `[a${i}]`).join('') + `concat=n=${ms.length}:v=0:a=1[o]`, '-map', '[o]', '-c:a', 'libmp3lame', '-b:a', '192k', 'o.mp3'], { cwd: wd, job, onOut: (s) => { const x = /out_time_us=(\d+)/.exec(s); if (x) job?.progress?.(+x[1] / 1e6 / T); } }); return await register(path.join(wd, 'o.mp3'), title, 'mp3', { origin: 'إخراج' }); } finally { fs.rmSync(wd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }

@@ -7,7 +7,7 @@
 
 ## 2. FFmpeg (للمونتاج والصوت)
 - **ويندوز:** افتح PowerShell واكتب `winget install Gyan.FFmpeg`، وبعدها سكّر الشاشة وافتحها من جديد. أو حطّ `ffmpeg.exe` و`ffprobe.exe` بمجلد اسمه `bin` جوّا مجلد الاستوديو.
-- **ماك:** `brew install ffmpeg`. لازم النسخة يكون فيها libass (لكتابة الترجمة عالفيديو). إذا طلع خطأ فيه كلمة `ass`، حطّ نسخة كاملة من ffmpeg وffprobe بمجلد `bin`.
+- **ماك:** `brew install ffmpeg-full`. النسخة العادية (`brew install ffmpeg`) ما بتكفّي، لأنها ما بتكتب نص عالفيديو. الاستوديو بيلاقي النسخة الكاملة لحاله.
 - **لينكس:** `sudo apt install ffmpeg`.
 
 بلا FFmpeg بيشتغل كل شي إلا الوسائط والمونتاج.
