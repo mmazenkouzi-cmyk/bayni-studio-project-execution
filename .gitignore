@@ -1,0 +1,4 @@
+DATABASE/
+node_modules/
+*.zip
+dist/
